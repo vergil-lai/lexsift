@@ -1,0 +1,13 @@
+{
+    "source_commit": "b44636410dc370e41f5ccafd27c6c28bfdef391d",
+    "source_sha256": "83c871661a9e146a0b1b8f70e0671dac22d243ba2034a8d2ad6d37de19d307f4",
+    "binaries": {
+        "aarch64-apple-darwin/liblexsift.a": "c531a62b8e69dfcf60fc97ab49b648f355a79ea7a6295ae5cded85fdbf45403a",
+        "aarch64-unknown-linux-gnu/liblexsift.a": "bbf9dbf683226c7b126642cf28f06597163e1067681274ae813b41ea57997560",
+        "aarch64-unknown-linux-musl/liblexsift.a": "e47f6b225714a45b13c0b32125fa8d3373f4d3778424f035d43cdc1e4e7b9ac7",
+        "lexsift.h": "7412c33b3a0ee4b79c28761ad658f3f470dfcfa17bf31a703b20bc1d26857235",
+        "x86_64-apple-darwin/liblexsift.a": "fffd49de008fcbc37e2868614c16e0f7abdd7a93be8c79306ee9042cf3532115",
+        "x86_64-unknown-linux-gnu/liblexsift.a": "4459d62d49b4a8bdfd66365dba6b6b1630a9afdfd83987396a48cb7f5882e29f",
+        "x86_64-unknown-linux-musl/liblexsift.a": "c1ba09f658074b71fb411b74f218729d5d25627617e7a8cbaf7fd12f2d7d5d97"
+    }
+}
