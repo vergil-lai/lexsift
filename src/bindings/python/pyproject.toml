@@ -1,0 +1,22 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "lexsift"
+dynamic = ["version"]
+description = "Native Rust keyword matching and masking for Python"
+requires-python = ">=3.10"
+readme = "README.md"
+license = "MIT"
+
+[project.urls]
+Repository = "https://github.com/vergil-lai/lexsift"
+Issues = "https://github.com/vergil-lai/lexsift/issues"
+
+[tool.maturin]
+manifest-path = "../../../Cargo.toml"
+bindings = "pyo3"
+no-default-features = true
+features = ["python"]
+locked = true

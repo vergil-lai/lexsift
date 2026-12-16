@@ -5,7 +5,7 @@ declare(strict_types=1);
 if (extension_loaded('lexsift')) {
     throw new RuntimeException('Run the FFI lifecycle test without ext-lexsift');
 }
-require __DIR__ . '/../../ffi/autoload.php';
+require __DIR__ . '/../../src/bindings/php-ffi/autoload.php';
 
 function check(bool $condition): void
 {

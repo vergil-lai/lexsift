@@ -5,17 +5,40 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
-      - 'stubs/**'
   pull_request:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
-      - 'stubs/**'
 
 permissions:
   contents: read
 
 jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.96.1
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo clippy --locked --target wasm32-unknown-unknown --no-default-features --features wasm -- -D warnings
+      - run: sh scripts/build-wasm.sh
+      - run: node tests/wasm/matcher.mjs
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21.x'
+      - name: Test Go without cgo
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go vet ./...
+          go test ./...
+
   docker:
     runs-on: ubuntu-latest
     strategy:
@@ -88,9 +111,10 @@ jobs:
       - name: Install macOS build dependencies
         if: runner.os == 'macOS'
         run: brew list autoconf || brew install autoconf
-      - run: composer validate --strict
-      - run: composer validate --strict --working-dir=ffi
+      - run: composer validate --strict --working-dir=src/bindings/php-ext
+      - run: composer validate --strict --working-dir=src/bindings/php-ffi
       - run: cargo fmt --check
+      - run: cargo clippy --locked --no-default-features --features python --lib -- -D warnings
       - run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
       - run: cargo test --locked --no-default-features
       - run: cargo clippy --locked --no-default-features --features ffi --all-targets -- -D warnings

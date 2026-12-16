@@ -22,6 +22,13 @@ function hit(string $term, string $text, int $start, int $end): array
     return compact('term', 'text', 'start', 'end');
 }
 
+test('Chinese boundaries filter individual hits and preserve byte offsets', function (): void {
+    $matcher = new Matcher(['做爱']);
+    scanned($matcher, '我给孩子做爱心早餐', []);
+    scanned($matcher, '😀做爱心早餐，做爱', [hit('做爱', '做爱', 22, 28)]);
+    expect($matcher->mask('做爱心早餐，做 爱'))->toBe('做爱心早餐，*');
+});
+
 test('instances and replacement isolation', function (): void {
     $a = new Matcher(['赌博']);
     $b = new Matcher(['微信']);

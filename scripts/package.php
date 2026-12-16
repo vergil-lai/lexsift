@@ -2,24 +2,11 @@
 
 declare(strict_types=1);
 
-// Stage the FFI-only mirror and build runtime/source archives from this checkout.
+// Build each archive and its Packagist mirror from the same file list.
 $root = dirname(__DIR__);
 chdir($root);
 preg_match('/^version = "([^"]+)"/m', file_get_contents('Cargo.toml'), $match);
 $version = $match[1];
-if (!str_contains(file_get_contents('package.xml'), "<release>$version</release>")) {
-    throw new RuntimeException('Synchronize Cargo.toml and package.xml before release');
-}
-if (glob('ffi/lib/*/liblexsift.*') === []) {
-    throw new RuntimeException('Build the FFI libraries before packaging');
-}
-if (in_array('--release', $argv, true)) {
-    passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/ffi-manifest.php') . ' --check', $status);
-    if ($status !== 0) {
-        throw new RuntimeException('Release requires committed, up-to-date CI binaries');
-    }
-}
-@mkdir('target/dist', 0777, true);
 
 function files(array $entries): array
 {
@@ -48,30 +35,70 @@ function archive(string $path, array $files): void
         throw new RuntimeException("Cannot create $path");
     }
     foreach ($files as $name => $file) {
-        $zip->addFile($file, is_int($name) ? $file : $name);
+        if (!$zip->addFile($file, $name)) {
+            throw new RuntimeException("Cannot archive $file");
+        }
     }
-    $zip->close();
+    if (!$zip->close()) {
+        throw new RuntimeException("Cannot finish $path");
+    }
     echo "$path\n";
 }
 
-$runtime = ['LICENSE' => 'LICENSE'];
-foreach (files(['ffi/autoload.php', 'ffi/composer.json', 'ffi/lexsift.h', 'ffi/README.md', 'ffi/README_zh.md', 'ffi/src', 'ffi/lib']) as $file) {
-    $name = substr($file, 4);
-    $runtime[$name] = $file;
-}
-$mirror = 'target/dist/ffi-mirror';
-if (is_dir($mirror)) {
-    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($mirror, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
-    foreach ($iterator as $file) {
-        $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+function stage(string $mirror, array $files): void
+{
+    if (is_dir($mirror)) {
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($mirror, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($iterator as $file) {
+            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+    }
+    foreach ($files as $name => $file) {
+        @mkdir(dirname("$mirror/$name"), 0777, true);
+        if (!copy($file, "$mirror/$name")) {
+            throw new RuntimeException("Cannot stage $file");
+        }
     }
 }
-foreach ($runtime as $name => $file) {
-    @mkdir(dirname("$mirror/$name"), 0777, true);
-    copy($file, "$mirror/$name");
+
+function bindingFiles(string $binding, array $entries): array
+{
+    $result = ['LICENSE' => 'LICENSE'];
+    foreach (files(array_map(static fn (string $name): string => "$binding/$name", $entries)) as $file) {
+        $result[substr($file, strlen($binding) + 1)] = $file;
+    }
+    return $result;
 }
+
+if (!in_array('--ffi', $argv, true)) {
+    $ext = 'src/bindings/php-ext';
+    if (!str_contains(file_get_contents("$ext/package.xml"), "<release>$version</release>")) {
+        throw new RuntimeException('Synchronize Cargo.toml and package.xml before release');
+    }
+    $source = bindingFiles($ext, ['composer.json', 'config.m4', 'Makefile.frag', 'package.xml', 'README.md', 'README_zh.md', 'stubs']);
+    foreach (files(['Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'src/lib.rs', 'src/core', 'src/bindings/mod.rs', ...glob("$ext/*.rs")]) as $file) {
+        $source[$file] = $file;
+    }
+    stage('target/dist/ext-mirror', $source);
+    if (in_array('--stage-ext', $argv, true)) {
+        exit;
+    }
+    archive("target/dist/php_lexsift-$version-src.zip", $source);
+    if (in_array('--ext', $argv, true)) {
+        exit;
+    }
+}
+
+$ffi = 'src/bindings/php-ffi';
+if (glob("$ffi/lib/*/liblexsift.*") === []) {
+    throw new RuntimeException('Build the FFI libraries before packaging');
+}
+if (in_array('--release', $argv, true)) {
+    passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/ffi-manifest.php') . ' --check', $status);
+    if ($status !== 0) {
+        throw new RuntimeException('Release requires committed, up-to-date CI binaries');
+    }
+}
+$runtime = bindingFiles($ffi, ['autoload.php', 'composer.json', 'lexsift.h', 'README.md', 'README_zh.md', 'src', 'lib']);
+stage('target/dist/ffi-mirror', $runtime);
 archive('target/dist/lexsift-ffi.zip', $runtime);
-archive("target/dist/php_lexsift-$version-src.zip", files([
-    'Cargo.toml', 'Cargo.lock', 'composer.json', 'config.m4', 'Makefile.frag',
-    'package.xml', 'LICENSE', 'README.md', 'README_zh.md', '.cargo', 'src', 'stubs', 'scripts', 'docker', 'tests', 'ffi',
-]));

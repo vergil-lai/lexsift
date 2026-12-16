@@ -56,7 +56,7 @@ if (isset($options['backend'])) {
         if (extension_loaded('lexsift')) {
             throw new RuntimeException('The FFI worker must not load ext-lexsift');
         }
-        require $root . '/ffi/autoload.php';
+        require $root . '/src/bindings/php-ffi/autoload.php';
         $class = LexSift\Matcher::class;
     } elseif ($backend === 'php') {
         if (extension_loaded('lexsift')) {
@@ -124,7 +124,8 @@ if (isset($options['backend'])) {
     }
     $sourceFiles = $backend === 'php'
         ? glob(dirname($phpAutoload, 2) . '/src/*.php')
-        : array_merge(glob($root . '/src/*.rs'), [$root . '/Cargo.toml', $root . '/Cargo.lock']);
+        : array_merge(glob("$root/src/*.rs"), glob("$root/src/core/*.rs"), glob("$root/src/bindings/*.rs"),
+            glob("$root/src/bindings/*/*.rs"), ["$root/Cargo.toml", "$root/Cargo.lock"]);
     if ($backend === 'php') {
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname($phpAutoload, 2) . '/src', FilesystemIterator::SKIP_DOTS));
         $sourceFiles = [];
@@ -134,7 +135,8 @@ if (isset($options['backend'])) {
             }
         }
     } elseif ($backend === 'ffi') {
-        $sourceFiles = array_merge($sourceFiles, glob($root . '/ffi/src/*.php'), [$root . '/ffi/autoload.php', $root . '/ffi/lexsift.h']);
+        $ffi = "$root/src/bindings/php-ffi";
+        $sourceFiles = array_merge($sourceFiles, glob("$ffi/src/*.php"), ["$ffi/autoload.php", "$ffi/lexsift.h"]);
     }
     echo json_encode([
         'backend' => $backend,

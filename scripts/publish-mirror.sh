@@ -1,21 +1,25 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-: "${GH_TOKEN:?Configure the FFI_MIRROR_TOKEN repository secret with access to create and push vergil-lai/lexsift-ffi}"
-tag=${1:?Usage: publish-ffi.sh vX.Y.Z}
+: "${GH_TOKEN:?Set the GitHub token for the target distribution repository}"
+case "${1:-}" in
+  ext) mirror=vergil-lai/lexsift-php-ext ;;
+  ffi) mirror=vergil-lai/lexsift-ffi ;;
+  *) echo "Usage: publish-mirror.sh ext|ffi vX.Y.Z" >&2; exit 1 ;;
+esac
+stage="$PWD/target/dist/$1-mirror"
+tag=${2:?Missing release tag}
 version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
 test "$tag" = "v$version"
-test -f target/dist/ffi-mirror/composer.json
+test -f "$stage/composer.json"
 source_sha=$(git rev-parse HEAD)
-mirror=vergil-lai/lexsift-ffi
 if ! gh repo view "$mirror" >/dev/null 2>&1; then
-  gh repo create "$mirror" --public --description 'Generated FFI distribution of vergil-lai/lexsift; development happens in the source repository.'
+  gh repo create "$mirror" --public --description "Generated PHP $1 distribution. Source and issues at https://github.com/vergil-lai/lexsift"
 fi
 gh auth setup-git
 task_tmp=$(mktemp -d)
 trap 'rm -rf "$task_tmp"' EXIT HUP INT TERM
 gh repo clone "$mirror" "$task_tmp/mirror"
-stage=$PWD/target/dist/ffi-mirror
 cd "$task_tmp/mirror"
 git checkout -B main
 git config user.name 'github-actions[bot]'

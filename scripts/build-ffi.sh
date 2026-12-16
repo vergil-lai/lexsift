@@ -11,5 +11,6 @@ case "$target" in
 esac
 # Separate target directory prevents overwriting the PHP extension artifact.
 CARGO_TARGET_DIR="$PWD/target/ffi" cargo build --locked --release --no-default-features --features ffi --target "$target"
-mkdir -p "ffi/lib/$target"
-cp "target/ffi/$target/release/$library" "ffi/lib/$target/$library"
+dest="src/bindings/php-ffi/lib/$target"
+mkdir -p "$dest"
+cp "target/ffi/$target/release/$library" "$dest/$library"

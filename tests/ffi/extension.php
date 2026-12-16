@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require __DIR__ . '/../../ffi/autoload.php';
+require __DIR__ . '/../../src/bindings/php-ffi/autoload.php';
 if (!(new ReflectionClass(LexSift\Matcher::class))->isInternal()) {
     throw new RuntimeException('Composer autoload must preserve the loaded extension class');
 }

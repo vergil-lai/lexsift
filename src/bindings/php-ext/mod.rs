@@ -1,7 +1,10 @@
 //! `LexSift\Matcher` 的 PHP 边界、参数校验及模块信息。
 
-use crate::engine::Engine;
-use crate::normalize::{Options, normalize};
+#[cfg(feature = "segment-prototype")]
+mod segment;
+
+use crate::core::engine::Engine;
+use crate::core::normalize::{Options, normalize};
 use ext_php_rs::binary_slice::BinarySlice;
 use ext_php_rs::boxed::ZBox;
 use ext_php_rs::convert::{FromZval, StubLiteral};
@@ -282,5 +285,7 @@ unsafe extern "C" fn module_info(_module: *mut ModuleEntry) {
 #[php_module]
 /// 注册 PHP 类及模块信息回调的 ext-php-rs 模块入口。
 pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
+    #[cfg(feature = "segment-prototype")]
+    let module = module.class::<segment::Segmenter>();
     module.class::<Matcher>().info_function(module_info)
 }

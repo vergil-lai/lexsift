@@ -1,8 +1,8 @@
-//! ABI v1 for PHP FFI. Callers obey the ownership/pointer contract in ffi/lexsift.h.
+//! ABI v1 for PHP FFI. Callers obey the ownership/pointer contract in lexsift.h.
 //! No PHP/Zend symbols are linked; all matching remains in the shared Engine.
 
-use crate::engine::Engine;
-use crate::normalize::Options;
+use crate::core::engine::Engine;
+use crate::core::normalize::Options;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::{ptr, slice, str};
 

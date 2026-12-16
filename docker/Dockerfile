@@ -9,10 +9,12 @@ ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup
 ENV PATH="/usr/local/cargo/bin:${PATH}"
 RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-dev \
     && rm -rf /var/lib/apt/lists/*
-COPY package.xml Cargo.toml Cargo.lock config.m4 Makefile.frag LICENSE README.md README_zh.md /usr/src/lexsift/
+COPY Cargo.toml Cargo.lock LICENSE /usr/src/lexsift/
 COPY .cargo /usr/src/lexsift/.cargo
 COPY src /usr/src/lexsift/src
-ARG LEXSIFT_SOURCE=/usr/src/lexsift
+COPY scripts/package.php /usr/src/lexsift/scripts/package.php
+RUN php /usr/src/lexsift/scripts/package.php --stage-ext
+ARG LEXSIFT_SOURCE=/usr/src/lexsift/target/dist/ext-mirror
 RUN install-php-extensions "${LEXSIFT_SOURCE}" && php --ri lexsift
 
 FROM php:${PHP_VERSION}-cli-bookworm

@@ -18,7 +18,7 @@ RUN if command -v apk >/dev/null; then \
     fi \
     && docker-php-ext-install ffi
 WORKDIR /app
-COPY ffi ffi
-COPY --from=build /app/ffi/lib ffi/lib
+COPY src/bindings/php-ffi src/bindings/php-ffi
+COPY --from=build /app/src/bindings/php-ffi/lib src/bindings/php-ffi/lib
 COPY tests/ffi/lifecycle.php tests/ffi/lifecycle.php
 CMD ["php", "-d", "ffi.enable=true", "tests/ffi/lifecycle.php"]

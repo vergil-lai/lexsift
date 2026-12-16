@@ -1,0 +1,300 @@
+name: Publish LexSift distributions
+
+# MIRROR_TOKEN must allow pushes and releases in both PHP mirror repositories.
+# Pre-create empty repositories or allow the token to create them. Register each
+# mirror URL on Packagist once and keep the package name in its composer.json.
+# Configure the PyPI trusted publisher for lexsift with repository
+# vergil-lai/lexsift, workflow release.yml and environment pypi.
+# Manual retries use a source tag and one target. Re-run the pypi job alone
+# to reuse validated wheels without rebuilding or replacing Release assets.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing source release tag (for retry)
+        required: true
+        type: string
+      target:
+        description: Distribution to publish
+        type: choice
+        required: true
+        default: all
+        options: [all, php-ext, php-ffi, python, go, static, wasm]
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
+      - name: Check source tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+          test "$RELEASE_TAG" = "v$version"
+          gh release view "$RELEASE_TAG" --json tagName
+
+  php-ext:
+    needs: validate
+    if: github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'php-ext'
+    runs-on: ubuntu-latest
+    concurrency: publish-php-ext
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: zip
+          coverage: none
+          tools: composer
+      - name: Validate PHP extension package
+        run: |
+          composer validate --strict --working-dir=src/bindings/php-ext
+          php tests/ffi/distribution.php --ext
+          composer validate --strict --working-dir=target/dist/ext-mirror
+          php tests/ffi/mirror.php --ext
+      - name: Attach PHP extension source to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" target/dist/php_lexsift-*-src.zip --clobber
+      - name: Publish PHP extension repository and tag
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+        run: sh scripts/publish-mirror.sh ext "$RELEASE_TAG"
+
+  build-php-ffi:
+    needs: validate
+    if: github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'php-ffi'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/ffi.yml
+    with:
+      binding: php-ffi
+      release_tag: ${{ inputs.tag || github.event.release.tag_name }}
+
+  php-ffi:
+    needs: build-php-ffi
+    runs-on: ubuntu-latest
+    concurrency: publish-php-ffi
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ffi-*
+          path: target/ffi-artifacts
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: ffi, zip
+          coverage: none
+          tools: composer
+      - name: Validate PHP FFI package
+        run: |
+          composer validate --strict --working-dir=src/bindings/php-ffi
+          # A missing build must never fall back to a binary in the checkout.
+          if [ -d src/bindings/php-ffi/lib ]; then mv src/bindings/php-ffi/lib target/checkout-lib; fi
+          mkdir -p src/bindings/php-ffi/lib
+          for artifact in target/ffi-artifacts/ffi-*; do
+            mv "$artifact" "src/bindings/php-ffi/lib/${artifact##*/ffi-}"
+          done
+          php scripts/ffi-manifest.php --write
+          php scripts/ffi-manifest.php --check-built
+          php tests/ffi/distribution.php --ffi
+          composer validate --strict --working-dir=target/dist/ffi-mirror
+          php -d ffi.enable=true tests/ffi/composer-install.php
+          php tests/ffi/mirror.php --ffi
+      - name: Attach PHP FFI to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" target/dist/lexsift-ffi.zip --clobber
+      - name: Publish PHP FFI repository and tag
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+        run: sh scripts/publish-mirror.sh ffi "$RELEASE_TAG"
+
+  build-python:
+    needs: validate
+    if: github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'python'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/ffi.yml
+    with:
+      binding: python
+      release_tag: ${{ inputs.tag || github.event.release.tag_name }}
+
+  check-python:
+    needs: build-python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: python-*
+          path: target/python
+          merge-multiple: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check all six Python wheels
+        run: |
+          wheels=(target/python/lexsift-"${RELEASE_TAG#v}"-cp310-abi3-*.whl)
+          test "${#wheels[@]}" -eq 6
+          python -m pip install twine
+          python -m twine check --strict target/python/*.whl
+
+  python-assets:
+    needs: check-python
+    runs-on: ubuntu-latest
+    concurrency: publish-python-assets
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: python-*
+          path: target/python
+          merge-multiple: true
+      - name: Attach Python wheels to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" target/python/*.whl --repo "$GITHUB_REPOSITORY" --clobber
+
+  pypi:
+    needs: check-python
+    concurrency: publish-pypi
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/lexsift/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: python-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  build-go:
+    needs: validate
+    if: github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'go'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/ffi.yml
+    with:
+      binding: go
+      release_tag: ${{ inputs.tag || github.event.release.tag_name }}
+
+  go:
+    needs: build-go
+    runs-on: ubuntu-latest
+    concurrency: publish-go
+    permissions:
+      contents: write
+    steps:
+      - &checkout-history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
+          fetch-depth: 0
+      - &manifest-php
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - &wasm-rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.96.1
+          targets: wasm32-unknown-unknown
+      - name: Validate tagged native and embedded Go modules
+        run: |
+          php scripts/ffi-manifest.php --check --go
+          cargo build --locked --release --target wasm32-unknown-unknown --no-default-features --features wasm
+          cmp src/bindings/go/lexsift.wasm target/wasm32-unknown-unknown/release/lexsift.wasm
+          sh scripts/test-go-module.sh "$RELEASE_TAG"
+      - name: Tag the six platform modules at the source release commit
+        run: |
+          refs=()
+          for file in src/bindings/go/lib/*/go.mod; do
+            refs+=("HEAD:refs/tags/${file%/*}/$RELEASE_TAG")
+          done
+          test "${#refs[@]}" -eq 6
+          git push --atomic origin "${refs[@]}"
+
+  static:
+    needs: validate
+    if: github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'static'
+    runs-on: ubuntu-latest
+    concurrency: publish-static
+    permissions:
+      contents: write
+    steps:
+      - *checkout-history
+      - *manifest-php
+      - name: Verify and package the tagged Rust static libraries
+        run: |
+          php scripts/ffi-manifest.php --check --go
+          sh scripts/package-static.sh
+          mkdir -p target/static-test
+          tar -xzf target/static/lexsift-static-x86_64-unknown-linux-gnu.tar.gz -C target/static-test
+          cc -Itarget/static-test tests/ffi/static.c target/static-test/liblexsift.a -ldl -lpthread -lm -lrt -lutil -o target/static-test/check
+          target/static-test/check
+      - name: Attach static libraries and C header to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" target/static/*.tar.gz target/static/lexsift.h --clobber
+
+  wasm:
+    needs: validate
+    if: github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'wasm'
+    runs-on: ubuntu-latest
+    concurrency: publish-wasm
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+      - *wasm-rust
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and test standalone WASM and npm package
+        run: |
+          sh scripts/build-wasm.sh
+          node tests/wasm/matcher.mjs
+          npm pack ./target/wasm --pack-destination target/wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser
+          path: |
+            target/wasm/lexsift.wasm
+            target/wasm/lexsift.js
+            target/wasm/*.tgz
+          if-no-files-found: error
+          overwrite: true
+      - name: Attach WASM and npm package to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" target/wasm/lexsift.wasm target/wasm/lexsift.js target/wasm/*.tgz --clobber

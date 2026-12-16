@@ -6,7 +6,7 @@ declare(strict_types=1);
 $root = dirname(__DIR__, 2);
 $temp = sys_get_temp_dir() . '/lexsift-composer-' . bin2hex(random_bytes(6));
 mkdir($temp);
-$package = json_decode(file_get_contents($root . '/ffi/composer.json'), true, flags: JSON_THROW_ON_ERROR);
+$package = json_decode(file_get_contents($root . '/src/bindings/php-ffi/composer.json'), true, flags: JSON_THROW_ON_ERROR);
 preg_match('/^version = "([^"]+)"/m', file_get_contents($root . '/Cargo.toml'), $version);
 $package['version'] = $version[1];
 $package['dist'] = ['type' => 'zip', 'url' => 'file://' . $root . '/target/dist/lexsift-ffi.zip'];
@@ -22,7 +22,7 @@ try {
         throw new RuntimeException('Composer installation failed');
     }
     $installed = $temp . '/vendor/vergil-lai/lexsift-ffi';
-    if (is_file($installed . '/src/engine.rs') || is_file($installed . '/Cargo.toml')) {
+    if (is_file($installed . '/src/core/engine.rs') || is_file($installed . '/Cargo.toml')) {
         throw new RuntimeException('Rust sources were included in the installed package');
     }
     require $temp . '/vendor/autoload.php';

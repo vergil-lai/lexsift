@@ -2,6 +2,14 @@ MIT License
 
 Copyright (c) 2026 Vergil Lai
 
+The bundled Chinese word frequency table (src/core/han.bin) is derived
+from the Jieba dictionary distributed with jieba-rs 0.12.1.
+https://github.com/fxsjy/jieba
+Copyright (c) 2013 Sun Junyi
+https://github.com/messense/jieba-rs
+Copyright (c) 2018 - 2019 messense
+Copyright (c) 2019 Paul Meng
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

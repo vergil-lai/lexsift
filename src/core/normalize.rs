@@ -17,6 +17,12 @@ pub(crate) struct Span {
 
 /// 词库、白名单和输入文本共用的归一化选项。
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "python", pyo3::pyclass(frozen, get_all, module = "lexsift"))]
+#[cfg_attr(
+    feature = "wasm",
+    derive(serde::Deserialize),
+    serde(default, deny_unknown_fields)
+)]
 pub(crate) struct Options {
     /// 启用全串 Unicode NFKC 兼容归一化。
     pub unicode_nfkc: bool,

@@ -1,6 +1,5 @@
 /target
-# 忽略未跟踪的本地编译产物；编译 CI 用 git add -f 提交，已跟踪文件仍正常更新。
-/ffi/lib/
+!/src/bindings/go/lib/*/liblexsift.a
 /.serena/
 /docs/
 /.libs/
@@ -23,3 +22,4 @@
 /tests/php/vendor/
 /tests/php/.phpunit.cache/
 /tests/php/.phpunit.result.cache
+/tests/python/__pycache__/

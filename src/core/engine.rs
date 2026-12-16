@@ -1,6 +1,7 @@
 //! 基于 Aho–Corasick 的词库编译、白名单过滤和原文范围处理。
 
-use crate::normalize::{Normalized, Options, normalize, normalized_chars};
+use super::han;
+use super::normalize::{Normalized, Options, Span, normalize, normalized_chars};
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, Match, MatchKind};
 use std::cmp::Reverse;
 use std::collections::HashSet;
@@ -20,6 +21,14 @@ pub(crate) struct Hit {
 struct Dictionary {
     originals: Vec<String>,
     matcher: Option<AhoCorasick>,
+}
+
+/// 匹配器和分词原型都需要枚举重叠命中。
+pub(crate) fn compile_patterns(patterns: &[String]) -> Result<AhoCorasick, String> {
+    AhoCorasickBuilder::new()
+        .match_kind(MatchKind::Standard)
+        .build(patterns)
+        .map_err(|error| error.to_string())
 }
 
 impl Dictionary {
@@ -49,12 +58,7 @@ impl Dictionary {
         let matcher = if patterns.is_empty() {
             None
         } else {
-            Some(
-                AhoCorasickBuilder::new()
-                    .match_kind(MatchKind::Standard)
-                    .build(patterns)
-                    .map_err(|error| error.to_string())?,
-            )
+            Some(compile_patterns(&patterns)?)
         };
 
         Ok(Self { originals, matcher })
@@ -95,20 +99,22 @@ impl Engine {
         })
     }
 
-    /// 判断是否存在未被白名单完整覆盖的命中。
+    /// 判断是否存在通过白名单和中文边界检查的命中。
     ///
-    /// 无白名单时流式归一化并匹配，不构造全文或来源映射。
-    /// 白名单可能依赖后续文本，因此保留完整归一化及覆盖检查。
+    /// 无白名单时先流式匹配，只有双汉字候选需要回到原文检查边界。
     pub(crate) fn contains(&self, text: &str) -> bool {
         let Some(matcher) = &self.terms.matcher else {
             return false;
         };
-        if self.whitelist.matcher.is_none() {
-            return contains_chars(matcher, normalized_chars(text, &self.options));
+        if self.whitelist.matcher.is_none()
+            && let Some(found) =
+                contains_chars(matcher, text, normalized_chars(text, &self.options))
+        {
+            return found;
         }
         let normalized = normalize(text, &self.options);
         let whitelist = self.whitelist_ranges(&normalized.text);
-        has_match(self.valid_matches(&normalized, &whitelist))
+        has_match(self.valid_hits(text, &normalized, &whitelist))
     }
 
     /// 扫描所有重叠命中，并将其映射回原始 UTF-8 字节范围。
@@ -118,17 +124,7 @@ impl Engine {
     pub(crate) fn scan(&self, text: &str) -> Vec<Hit> {
         let normalized = normalize(text, &self.options);
         let whitelist = self.whitelist_ranges(&normalized.text);
-        let mut hits: Vec<_> = self
-            .valid_matches(&normalized, &whitelist)
-            .map(|matched| {
-                let source = normalized.source_span(matched.start(), matched.end());
-                Hit {
-                    term_id: matched.pattern().as_usize(),
-                    start: source.start,
-                    end: source.end,
-                }
-            })
-            .collect();
+        let mut hits: Vec<_> = self.valid_hits(text, &normalized, &whitelist).collect();
 
         hits.sort_unstable_by_key(|hit| (hit.start, Reverse(hit.end), hit.term_id));
         hits.dedup_by_key(|hit| (hit.term_id, hit.start, hit.end));
@@ -217,24 +213,38 @@ impl Engine {
             .collect()
     }
 
-    /// 惰性遍历所有敏感词命中，只保留未被白名单覆盖的项。
-    fn valid_matches<'a>(
+    /// 先检查归一化范围的白名单，再按原文位置独立判断每次命中的词边界。
+    fn valid_hits<'a>(
         &'a self,
+        text: &'a str,
         normalized: &'a Normalized,
         whitelist: &'a [WhitelistRange],
-    ) -> impl Iterator<Item = Match> + 'a {
+    ) -> impl Iterator<Item = Hit> + 'a {
         self.terms
             .matcher
             .iter()
             .flat_map(move |matcher| matcher.find_overlapping_iter(&normalized.text))
             .filter(move |matched| !is_whitelisted(*matched, whitelist))
+            .filter_map(move |matched| {
+                let source = normalized.source_span(matched.start(), matched.end());
+                (!han::split_hit(text, source, &normalized.text[matched.range()])).then_some(Hit {
+                    term_id: matched.pattern().as_usize(),
+                    start: source.start,
+                    end: source.end,
+                })
+            })
     }
 }
 
 /// 只对稳定的归一化 UTF-8 字节分批，保留最长词减一个字节的重叠区。
 /// 每批至少与最长词等长，故重叠区的重复检索总量不超过新字节量。
 /// 使用内存检索保留自动机的预过滤加速，避免无命中时逐字节遍历状态。
-fn contains_chars(matcher: &AhoCorasick, chars: impl Iterator<Item = char>) -> bool {
+/// 返回 None 时需要原文范围才能确定结果。
+fn contains_chars(
+    matcher: &AhoCorasick,
+    text: &str,
+    chars: impl Iterator<Item = char>,
+) -> Option<bool> {
     let mut bytes = chars.flat_map(|ch| {
         let mut encoded = [0; 4];
         let len = ch.encode_utf8(&mut encoded).len();
@@ -243,17 +253,38 @@ fn contains_chars(matcher: &AhoCorasick, chars: impl Iterator<Item = char>) -> b
     let overlap = matcher.max_pattern_len() - 1;
     let batch_len = matcher.max_pattern_len().max(256);
     let mut buffer = Vec::new();
+    let mut offset = 0;
+    let mut unchanged = true;
     loop {
         let previous_len = buffer.len();
         buffer.extend(bytes.by_ref().take(batch_len));
         if buffer.len() == previous_len {
-            return false;
+            return Some(false);
         }
-        if matcher.is_match(&buffer) {
-            return true;
+        if let Some(hit) = matcher.find(&buffer) {
+            let term = std::str::from_utf8(&buffer[hit.range()]).unwrap();
+            if !han::is_pair(term) {
+                return Some(true);
+            }
+            // 前缀逐字节一致时可以直接查原文。疑似跨词或偏移不确定时回退，
+            // 用完整来源映射处理字素簇、重叠和同一句中的后续命中。
+            let span = Span {
+                start: offset + hit.start(),
+                end: offset + hit.end(),
+            };
+            if unchanged
+                && text.as_bytes().get(offset..span.end) == Some(&buffer[..hit.end()])
+                && !han::split_hit(text, span, term)
+            {
+                return Some(true);
+            }
+            return None;
         }
         let retained = overlap.min(buffer.len());
         let start = buffer.len() - retained;
+        unchanged =
+            unchanged && text.as_bytes().get(offset..offset + start) == Some(&buffer[..start]);
+        offset += start;
         buffer.copy_within(start.., 0);
         buffer.truncate(retained);
     }
@@ -268,7 +299,7 @@ fn is_whitelisted(matched: Match, whitelist: &[WhitelistRange]) -> bool {
 }
 
 /// 读取惰性迭代器的首项；不会为判断存在性收集完整结果。
-fn has_match(mut matches: impl Iterator<Item = Match>) -> bool {
+fn has_match(mut matches: impl Iterator<Item = Hit>) -> bool {
     matches.any(|_| true)
 }
 
@@ -278,6 +309,85 @@ mod tests {
     use std::cell::Cell;
 
     #[test]
+    fn skips_two_han_hits_split_across_common_words() {
+        for (term, text) in [
+            ("做爱", "我给孩子做爱心早餐"),
+            ("做爱", "做爱国主义教育"),
+            ("做爱", "做爱好者喜欢的产品"),
+            ("色情", "观察颜色情况"),
+            ("色情", "这个角色情绪不稳定"),
+            ("毒品", "消毒品牌"),
+        ] {
+            let engine = Engine::new(vec![term.into()], vec![], Options::default()).unwrap();
+            assert!(!engine.contains(text), "{text}");
+            assert!(engine.scan(text).is_empty(), "{text}");
+            assert_eq!(engine.mask(text, "*"), text);
+        }
+    }
+
+    #[test]
+    fn keeps_uncertain_and_separated_hits_and_respects_original_boundaries() {
+        let engine = Engine::new(
+            vec!["做爱".into()],
+            vec![],
+            Options {
+                remove_punctuation: true,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        for text in [
+            "做爱",
+            "他们在做爱",
+            "做爱好吗",
+            "做爱好不好",
+            "做爱心理学",
+            "做 爱心早餐",
+            "做❤️爱心早餐",
+            "做，爱心早餐",
+            "做爱，心早餐",
+        ] {
+            assert!(engine.contains(text), "{text}");
+            assert_eq!(engine.scan(text).len(), 1, "{text}");
+        }
+    }
+
+    #[test]
+    fn filters_each_hit_independently_across_batches_and_dictionary_changes() {
+        let mut engine = Engine::new(vec!["x".into()], vec![], Options::default()).unwrap();
+        engine.replace_terms(vec!["做爱".into()]).unwrap();
+        for padding in [0, 249, 250, 254, 256, 8191] {
+            let text = format!("{}做爱心早餐", "x".repeat(padding));
+            assert!(!engine.contains(&text));
+            assert!(engine.contains(&format!("{text}，他们在做爱")));
+        }
+        engine.replace_whitelist(vec!["讨论做爱".into()]).unwrap();
+        assert!(!engine.contains("做爱心早餐，讨论做爱"));
+        assert_eq!(
+            engine.mask("做爱心早餐，讨论做爱，做爱", "*"),
+            "做爱心早餐，讨论做爱，*"
+        );
+        engine
+            .replace_terms(vec!["做爱".into(), "爱".into(), "做爱心".into()])
+            .unwrap();
+        assert_eq!(
+            engine.scan("做爱心"),
+            [
+                Hit {
+                    term_id: 2,
+                    start: 0,
+                    end: 9
+                },
+                Hit {
+                    term_id: 1,
+                    start: 3,
+                    end: 6
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn streaming_match_stops_consuming_after_a_bounded_prefix() {
         let matcher = AhoCorasick::new(["ab"]).unwrap();
         let visits = Cell::new(0);
@@ -285,8 +395,15 @@ mod tests {
             visits.set(visits.get() + 1);
             assert!(visits.get() <= 256, "matcher consumed the unbounded tail");
         });
-        assert!(contains_chars(&matcher, chars));
+        assert_eq!(contains_chars(&matcher, "ab", chars), Some(true));
         assert!(visits.get() < 256);
+    }
+
+    #[test]
+    fn streaming_match_can_confirm_a_plain_han_hit_in_the_first_batch() {
+        let matcher = AhoCorasick::new(["做爱"]).unwrap();
+        let text = format!("他们在做爱{}", "文".repeat(1024));
+        assert_eq!(contains_chars(&matcher, &text, text.chars()), Some(true));
     }
 
     #[test]
@@ -531,7 +648,7 @@ mod tests {
         let normalized = normalize("abcd", &a.options);
         let whitelist = a.whitelist_ranges(&normalized.text);
         let visits = Cell::new(0);
-        let matches = a.valid_matches(&normalized, &whitelist).inspect(|_| {
+        let matches = a.valid_hits("abcd", &normalized, &whitelist).inspect(|_| {
             visits.set(visits.get() + 1);
         });
 

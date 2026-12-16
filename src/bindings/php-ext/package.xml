@@ -10,11 +10,11 @@
   <email>vergil@vip.163.com</email>
   <active>yes</active>
  </lead>
- <date>2026-11-21</date>
- <version><release>0.2.1</release><api>0.2.0</api></version>
+ <date>2026-12-16</date>
+ <version><release>0.3.0</release><api>0.2.0</api></version>
  <stability><release>alpha</release><api>alpha</api></stability>
  <license uri="https://opensource.org/licenses/MIT">MIT</license>
- <notes>Support compiling and loading the native extension on PHP 8.6 nightly.</notes>
+ <notes>Check Chinese word boundaries for two-character matches and distribute the PHP extension from its dedicated source repository.</notes>
  <contents>
   <dir name="/">
    <file name="Cargo.toml" role="src"/>
@@ -24,15 +24,29 @@
    <file name="LICENSE" role="doc"/>
    <file name="README.md" role="doc"/>
    <file name="README_zh.md" role="doc"/>
+   <file name="composer.json" role="doc"/>
+   <dir name="stubs">
+    <file name="lexsift.stub.php" role="doc"/>
+   </dir>
    <dir name=".cargo">
     <file name="config.toml" role="src"/>
    </dir>
    <dir name="src">
-    <file name="engine.rs" role="src"/>
-    <file name="ffi.rs" role="src"/>
     <file name="lib.rs" role="src"/>
-    <file name="normalize.rs" role="src"/>
-    <file name="php.rs" role="src"/>
+    <dir name="core">
+     <file name="mod.rs" role="src"/>
+     <file name="engine.rs" role="src"/>
+     <file name="han.rs" role="src"/>
+     <file name="han.bin" role="src"/>
+     <file name="normalize.rs" role="src"/>
+    </dir>
+    <dir name="bindings">
+     <file name="mod.rs" role="src"/>
+     <dir name="php-ext">
+      <file name="mod.rs" role="src"/>
+      <file name="segment.rs" role="src"/>
+     </dir>
+    </dir>
    </dir>
   </dir>
  </contents>

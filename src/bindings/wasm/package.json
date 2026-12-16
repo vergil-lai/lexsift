@@ -1,0 +1,22 @@
+{
+  "name": "lexsift",
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Browser keyword matching and masking with standalone WebAssembly",
+  "homepage": "https://github.com/vergil-lai/lexsift",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vergil-lai/lexsift.git",
+    "directory": "src/bindings/wasm"
+  },
+  "type": "module",
+  "types": "./lexsift.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lexsift.d.ts",
+      "import": "./lexsift.js"
+    },
+    "./lexsift.wasm": "./lexsift.wasm"
+  },
+  "files": ["lexsift.js", "lexsift.d.ts", "lexsift.wasm", "README_zh.md"]
+}

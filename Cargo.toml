@@ -1,6 +1,6 @@
 [package]
 name = "lexsift"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 description = "PHP extension for fast keyword and phrase matching using Aho–Corasick."
@@ -12,11 +12,17 @@ crate-type = ["cdylib", "rlib"]
 default = ["php"]
 php = ["dep:ext-php-rs"]
 ffi = []
+python = ["dep:pyo3"]
+wasm = ["dep:serde", "dep:serde_json"]
+segment-prototype = ["php"]
 
 [dependencies]
 aho-corasick = "=1.1.4"
 ext-php-rs = { version = "=0.16.4", optional = true }
+pyo3 = { version = "=0.30.1", features = ["abi3-py310"], optional = true }
 regex = "=1.12.4"
+serde = { version = "=1.0.229", features = ["derive"], optional = true }
+serde_json = { version = "=1.0.151", optional = true }
 unicode-normalization = "=0.1.25"
 unicode-segmentation = "=1.13.3"
 
