@@ -1,3 +1,5 @@
+<img align="right" src=".github/assets/lexsift.png" alt="LexSift fox logo" width="100" height="100">
+
 # LexSift
 
 [English](README.md) | [简体中文](README_zh.md)

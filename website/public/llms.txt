@@ -1,0 +1,15 @@
+# LexSift
+
+> LexSift is an MIT-licensed Rust library for keyword matching and text masking. Bring your own terms and optional whitelist. The browser playground runs locally in WebAssembly.
+
+## Try LexSift
+
+- [English overview and playground](https://lexsift.vergil.page/): Test Unicode normalization, Chinese word boundaries, whitelist filtering and overlapping matches.
+- [中文介绍与在线体验](https://lexsift.vergil.page/zh): 在浏览器中测试关键词匹配、敏感词过滤和文本脱敏。
+- [Integration examples](https://lexsift.vergil.page/#integration): Generate PHP Extension, PHP FFI, Python, Go or JavaScript code from playground settings.
+
+## Source and API
+
+- [Source and license](https://github.com/vergil-lai/lexsift)
+- [Browser API](https://github.com/vergil-lai/lexsift/tree/main/src/bindings/wasm): scan() returns every valid hit with UTF-16 offsets. mask() replaces each merged range once.
+- [Language bindings](https://github.com/vergil-lai/lexsift/tree/main/src/bindings)
