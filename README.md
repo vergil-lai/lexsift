@@ -1,8 +1,14 @@
-<img align="right" src=".github/assets/lexsift.png" alt="LexSift fox logo" width="100" height="100">
+<p align="center">
+  <a href="https://lexsift.vergil.page/"><img src=".github/assets/lexsift.png" alt="LexSift fox logo" width="100" height="100"></a>
+</p>
 
-# LexSift
+<h1 align="center">LexSift</h1>
 
-[English](README.md) | [简体中文](README_zh.md)
+<p align="center">
+  <a href="https://lexsift.vergil.page/">Official website</a> ·
+  <a href="README.md">English</a> ·
+  <a href="README_zh.md">简体中文</a>
+</p>
 
 LexSift is a Rust library for finding keywords, detecting sensitive terms and masking text. PHP, Python, Go and browser applications share the same matching engine.
 

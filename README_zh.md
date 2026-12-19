@@ -1,8 +1,14 @@
-<img align="right" src=".github/assets/lexsift.png" alt="LexSift 狐狸标志" width="100" height="100">
+<p align="center">
+  <a href="https://lexsift.vergil.page/zh"><img src=".github/assets/lexsift.png" alt="LexSift 狐狸标志" width="100" height="100"></a>
+</p>
 
-# LexSift
+<h1 align="center">LexSift</h1>
 
-[English](README.md) | [简体中文](README_zh.md)
+<p align="center">
+  <a href="https://lexsift.vergil.page/zh">官方网站</a> ·
+  <a href="README.md">English</a> ·
+  <a href="README_zh.md">简体中文</a>
+</p>
 
 LexSift 是一个用 Rust 编写的文本匹配库，适用于关键词检索、敏感词检测和文本脱敏。PHP、Python、Go 和浏览器端共用同一个匹配引擎。
 
